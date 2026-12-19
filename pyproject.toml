@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "furhud-ai"
+version = "0.1.0"
+description = "Two neural readers for controlled Arabic multiple-choice question answering"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{name = "Abdulrahman Kheser Al Zahrani"}]
+requires-python = ">=3.12,<3.13"
+dependencies = ["torch==2.15.0", "numpy==2.5.5"]
+
+[project.scripts]
+furhud-ai = "furhud_ai.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/iz702/furhud-ai"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100

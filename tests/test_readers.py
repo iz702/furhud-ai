@@ -1,0 +1,343 @@
+"""Numerical references come from the historical implementations on new examples."""
+
+import json
+import platform
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import torch
+
+from furhud_ai.__main__ import check_pairs
+from furhud_ai.engine import RATES, SEEDS, initialize, load, predict, save, state_sha256, train
+from furhud_ai.ii.normalization import canonical
+from furhud_ai.records import ENCODERS, fingerprint, grade, read, validate
+
+BASE = Path(__file__).resolve().parents[1]
+fixtures = {
+    ("Darwin", "arm64"): "reference.json",
+    ("Linux", "aarch64"): "reference-linux.json",
+    ("Linux", "x86_64"): "reference-x86.json",
+}
+host = (platform.system(), platform.machine())
+fixture = fixtures.get(host)
+REFERENCE = json.loads((BASE / "tests" / fixture).read_text(encoding="utf-8")) if fixture else None
+needs_reference = unittest.skipUnless(
+    REFERENCE is not None, f"no original numerical reference for {host}"
+)
+ATOL = 1e-5
+torch.set_num_threads(1)
+
+
+def examples(branch, suffix=""):
+    return read(BASE / "examples" / (branch + suffix + ".jsonl"))
+
+
+def both_orders(rows):
+    return rows + [dict(q, id=q["id"] + "-rev", choices=q["choices"][::-1]) for q in rows]
+
+
+class ReaderTests(unittest.TestCase):
+    def compare(self, rows, pred, expected):
+        self.assertEqual(len(pred), len(rows))
+        for q, p, z in zip(rows, pred, expected, strict=True):
+            self.assertEqual(p["prediction"], q["choices"][z.index(max(z))])
+            torch.testing.assert_close(
+                torch.tensor(p["scores"]), torch.tensor(z), rtol=0, atol=ATOL
+            )
+
+    @needs_reference
+    def test_reference_before_and_after_update(self):
+        self.assertEqual(set(REFERENCE), set(RATES))
+        for branch, kinds in RATES.items():
+            self.assertEqual(set(REFERENCE[branch]), set(kinds))
+            rows = both_orders(examples(branch))
+            for kind in kinds:
+                with self.subTest(branch=branch, kind=kind):
+                    before = initialize(branch, kind, SEEDS[branch])
+                    ref = REFERENCE[branch][kind]
+                    self.compare(rows, predict(branch, before, rows), ref["initial"])
+                    after, loss = train(
+                        branch, kind, SEEDS[branch], examples(branch, "-train"), epochs=1
+                    )
+                    self.assertTrue(0 < loss[0] < 100)
+                    self.compare(rows, predict(branch, after, rows), ref["after_step"])
+
+    @needs_reference
+    def test_mutated_normalization_is_detected(self):
+        rows = both_orders(examples("ii"))
+        model = initialize("ii", "AS", 211)
+        with patch("furhud_ai.ii.models.canonical", lambda scores, cycles: scores.softmax(-1)):
+            mutated = predict("ii", model, rows)
+        with self.assertRaises(AssertionError):
+            self.compare(rows, mutated, REFERENCE["ii"]["AS"]["initial"])
+
+    def test_normalization_ends_on_columns(self):
+        z = torch.tensor([[16.0, 0.0], [8.0, 0.0]])
+        torch.testing.assert_close(canonical(z, 0), z.softmax(-1))
+        m = canonical(z, 16)
+        torch.testing.assert_close(m.sum(0), torch.ones(2))
+        self.assertGreater((m.sum(1) - 1).abs().max().item(), 0.001)
+
+    def test_role_pairs_and_reversal(self):
+        for branch, kind, expected in [("structure", "A", 3), ("ii", "AS", 2)]:
+            rows = examples(branch)
+            key = examples(branch, "-gold")
+            self.assertEqual([x["gold"] for x in key], ["سلمى", "هند", "ليلى", "نور"])
+            for j in (0, 1):
+                self.assertEqual(rows[j]["question"], rows[j + 2]["question"])
+                self.assertEqual(
+                    sorted(rows[j]["context"].replace(".", "").split()),
+                    sorted(rows[j + 2]["context"].replace(".", "").split()),
+                )
+                self.assertNotEqual(key[j]["gold"], key[j + 2]["gold"])
+                self.assertEqual(rows[j]["choices"], rows[j + 2]["choices"])
+            model, _ = train(branch, kind, SEEDS[branch], examples(branch, "-train"))
+            all_rows = both_orders(rows)
+            out = predict(branch, model, all_rows)
+            self.assertEqual(
+                grade(branch, rows, out[:4], key, variant=kind),
+                dict(correct=expected, questions=4, ties=0),
+            )
+            for a, b in zip(out[:4], out[4:], strict=True):
+                self.assertEqual(a["prediction"], b["prediction"])
+                torch.testing.assert_close(
+                    torch.tensor(a["scores"]), torch.tensor(b["scores"][::-1]), rtol=0, atol=ATOL
+                )
+
+    def test_marks_change_characters_but_not_local_identity(self):
+        for branch, data in ENCODERS.items():
+            q = examples(branch)[0]
+            a = data.Corpus([q])
+            b = data.Corpus([dict(q, context=q["context"].replace("سلمى", "سَلْمَى"))])
+            self.assertFalse(torch.equal(a.tensors["context"], b.tensors["context"]))
+            self.assertTrue(torch.equal(a.tensors["context_id"], b.tensors["context_id"]))
+            self.assertNotIn("answer", a.batch([0]))
+            with self.assertRaises(ValueError):
+                validate(branch, [dict(q, choices=["سلمى", "سَلْمَى"] + q["choices"][2:])])
+
+    def test_marks_affect_scores_and_batch_padding_preserves_them(self):
+        for branch, kinds in RATES.items():
+            q = examples(branch)[0]
+            marked = {**q, "id": "marked", "context": q["context"].replace("سلمى", "سَلْمَى")}
+            longer = {
+                **q,
+                "id": "longer",
+                "context": q["context"]
+                + " جلست نور في قاعة المطالعة الكبيرة. فتحت هند كتابًا."
+                + " استمعت ليلى إلى الْمُتَحَدِّثَاتِ. سكتت سلمى. توقّف الحديث.",
+                "question": "من أرسلت الرسالة إلى ليلى في هذه القصة؟",
+            }
+            rows = [q, marked, longer]
+            # Grow all four padding dimensions, including the character dimension.
+            self.assertEqual(ENCODERS[branch].Corpus(rows).shape, (8, 6, 8, 17))
+            for kind in kinds:
+                with self.subTest(branch=branch, kind=kind):
+                    model = initialize(branch, kind, SEEDS[branch])
+                    together = predict(branch, model, rows)
+                    alone = predict(branch, model, rows, batch_size=1)
+                    self.compare(rows, together, [r["scores"] for r in alone])
+                    scores = torch.tensor([r["scores"] for r in together])
+                    self.assertGreater((scores[0] - scores[1]).abs().max().item(), ATOL)
+
+    @torch.inference_mode()
+    def test_slot_intervention_is_local_and_changes_scores(self):
+        # Both selected sentences have four words. The fifth position is padding.
+        change = {"sentence": [1, 2], "slot": [1, 2], "address": [0, 2, 0, 0, 7]}
+        for branch, kinds in RATES.items():
+            batch = ENCODERS[branch].Corpus(examples(branch)).batch([0, 1])
+            for kind in kinds:
+                with self.subTest(branch=branch, kind=kind):
+                    model = initialize(branch, kind, SEEDS[branch]).eval()
+                    if kind == "T":
+                        with self.assertRaises(ValueError):
+                            model(batch, patch=change)
+                        continue
+                    baseline, state = model(batch, return_state=True)
+                    expected = state["address"].clone()
+                    expected[[0, 1], [1, 2], [1, 2]] = torch.tensor([0.0, 1, 0, 0, 0])
+                    altered, patched = model(batch, return_state=True, patch=change)
+                    torch.testing.assert_close(patched["address"], expected, rtol=0, atol=ATOL)
+                    self.assertTrue(((altered - baseline).abs().amax(dim=1) > ATOL).all())
+                    torch.testing.assert_close(model(batch), baseline, rtol=0, atol=ATOL)
+
+    def test_private_fields_and_bad_rows_rejected(self):
+        q = examples("ii")[0]
+        for rows in (
+            [],
+            [q, q],
+            [dict(q, gold=q["choices"][0])],
+            [dict(q, answer=1)],
+            [dict(q, choices="xyz")],
+            [dict(q, choices=q["choices"][:2])],
+            [dict(q, context="")],
+            [dict(q, question="??")],
+            [dict(q, question="x" * 97)],
+            [dict(q, context=q["context"] * 32)],
+            [dict(q, choices=["missing"] + q["choices"][1:])],
+        ):
+            with self.assertRaises(ValueError):
+                validate("ii", rows)
+        with self.assertRaises(ValueError):
+            initialize("structure", "AS", 17)
+
+    def test_control_and_intervention_guards(self):
+        for branch, kind in [("structure", "A"), ("ii", "AS")]:
+            data = ENCODERS[branch]
+            self.assertEqual(set(data.code("—")) & set(data.MARK_IDS), {227})
+            self.assertFalse(set(data.code("سؤال")) & set(data.MARK_IDS))
+            model = initialize(branch, kind, SEEDS[branch])
+            ds = data.Corpus(examples(branch))
+            for sentence, slot in [(-1, 0), (0, 4), (4, 1)]:
+                with self.assertRaises(ValueError):
+                    model(ds.batch([0]), patch=dict(sentence=sentence, slot=slot, address=1.0))
+        with self.assertRaises(ValueError):
+            canonical(torch.eye(4), -1)
+
+    def test_fixed_buffers(self):
+        for name in ("mark_table", "characters"):
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "altered.npz"
+                model = initialize("ii", "AS", 211)
+                with torch.no_grad():
+                    if name == "mark_table":
+                        model.encoder.mark_table.logical_not_()
+                    else:
+                        model.encoder.characters.weight[0].fill_(1)
+                save(p, "ii", "AS", model)
+                with self.assertRaises(ValueError):
+                    load(p, "ii", "AS")
+
+    def test_wrong_option_count(self):
+        for br, other in (("structure", "ii"), ("ii", "structure")):
+            with self.assertRaises(ValueError):
+                validate(br, examples(other))
+            with self.assertRaises(ValueError):
+                validate(br, [dict(examples(br)[0], choices=[])])
+
+    def test_ii_routes(self):
+        for label, kind, cycles in (
+            ("AS", "A", 16),
+            ("AR", "A", 0),
+            ("G", "G", 0),
+            ("GS", "G", 16),
+            ("T", None, None),
+        ):
+            model = initialize("ii", label, 211)
+            self.assertEqual(
+                (getattr(model, "kind", None), getattr(model, "cycles", None)), (kind, cycles)
+            )
+
+    @needs_reference
+    def test_gs_mutation(self):
+        model = initialize("ii", "GS", 211)
+        model.cycles = 0
+        rows = both_orders(examples("ii"))
+        with self.assertRaises(AssertionError):
+            self.compare(rows, predict("ii", model, rows), REFERENCE["ii"]["GS"]["initial"])
+
+    def test_prediction_origin(self):
+        rows = examples("structure")
+        key = examples("structure", "-gold")
+        model = initialize("structure", "G", 17)
+        p = predict("structure", model, rows)
+        grade("structure", rows, p, key, variant="G", expected_state=state_sha256(model))
+        with self.assertRaises(ValueError):
+            grade("structure", rows, p, key, variant="A")
+        other = initialize("structure", "G", 31)
+        with self.assertRaises(ValueError):
+            grade("structure", rows, p, key, variant="G", expected_state=state_sha256(other))
+        p[1] = predict("structure", other, rows)[1]
+        with self.assertRaises(ValueError):
+            grade("structure", rows, p, key, variant="G")
+
+    def test_protocol_mismatch_rejected(self):
+        model = initialize("ii", "G", 211)
+        with self.assertRaises(ValueError):
+            predict("structure", model, examples("structure"))
+        with self.assertRaises(ValueError):
+            save("unused.npz", "ii", "AS", model)
+
+    def test_checkpoint_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "reader.npz"
+            rows = examples("ii")
+            model = initialize("ii", "AS", 211)
+            save(p, "ii", "AS", model)
+            self.assertEqual(predict("ii", model, rows), predict("ii", load(p, "ii", "AS"), rows))
+            for branch, kind in [("ii", "AR"), ("structure", "A")]:
+                with self.assertRaises(ValueError):
+                    load(p, branch, kind)
+            with self.assertRaises(FileExistsError):
+                save(p, "ii", "AS", model)
+
+
+class ScoringTests(unittest.TestCase):
+    def setUp(self):
+        self.q = examples("structure")[0]
+        self.k = examples("structure", "-gold")[0]
+        self.pred = dict(
+            id=self.q["id"],
+            variant="A",
+            state_sha256="0" * 64,
+            input_sha256=fingerprint("structure", self.q, "A", "0" * 64),
+            choices=self.q["choices"],
+            scores=[1.0, 0.0],
+            prediction=self.q["choices"][0],
+        )
+
+    def test_wrong_and_tied(self):
+        wrong = dict(self.pred, prediction=self.q["choices"][1], scores=[0.0, 1.0])
+        self.assertEqual(grade("structure", [self.q], [wrong], [self.k], variant="A")["correct"], 0)
+        tied = dict(self.pred, scores=[1.0, 1.0])
+        self.assertEqual(grade("structure", [self.q], [tied], [self.k], variant="A")["ties"], 1)
+
+    def test_corrupted_predictions(self):
+        for wrong in [
+            dict(self.pred, scores=[0.0, 1.0]),
+            dict(self.pred, scores=[float("nan"), 0.0]),
+            dict(self.pred, choices=self.q["choices"][::-1]),
+            dict(self.pred, id="unknown"),
+        ]:
+            with self.assertRaises(ValueError):
+                grade("structure", [self.q], [wrong], [self.k], variant="A")
+
+    def test_stale_record_and_bad_demo(self):
+        changed = dict(self.q, question=self.q["question"] + "!")
+        with self.assertRaises(ValueError):
+            grade("structure", [changed], [self.pred], [self.k], variant="A")
+        wrong = examples("ii", "-gold")
+        wrong[0]["gold"] = wrong[2]["gold"]
+        with self.assertRaises(ValueError):
+            check_pairs(examples("ii"), wrong)
+        with self.assertRaises(ValueError):
+            check_pairs(examples("ii")[:-1], wrong)
+
+    def test_family_units(self):
+        for branch, size in [("structure", 48), ("ii", 10)]:
+            q = examples(branch)[0]
+            rows = [dict(q, id=str(i)) for i in range(size)]
+            key = [dict(id=r["id"], gold=r["choices"][0], family="one") for r in rows]
+            out = [
+                dict(
+                    id=r["id"],
+                    variant="G",
+                    state_sha256="0" * 64,
+                    input_sha256=fingerprint(branch, r, "G", "0" * 64),
+                    choices=r["choices"],
+                    prediction=r["choices"][0],
+                    scores=[1.0] + [0.0] * (len(r["choices"]) - 1),
+                )
+                for r in rows
+            ]
+            self.assertEqual(grade(branch, rows, out, key, variant="G")["mastered"], 1)
+            key[-1]["gold"] = q["choices"][1]
+            score = grade(branch, rows, out, key, variant="G")
+            self.assertEqual((score["correct"], score["mastered"]), (size - 1, 0))
+            with self.assertRaises(ValueError):
+                grade(branch, rows[:-1], out[:-1], key[:-1], variant="G")
+
+
+if __name__ == "__main__":
+    unittest.main()

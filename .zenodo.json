@@ -1,0 +1,29 @@
+{
+  "title": "FURHUD AI | فُرْهُد",
+  "version": "0.1.0",
+  "creators": [
+    {
+      "name": "Al Zahrani, Abdulrahman Kheser",
+      "orcid": "0009-0001-5492-1003"
+    }
+  ],
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "Apache-2.0",
+  "description": "<p>FURHUD AI provides two neural readers for controlled experiments on Arabic multiple-choice question answering. Training, prediction and scoring run locally on a CPU. Synthetic examples illustrate direct extraction and linking mentions across sentences. The examples cannot reproduce the original research benchmarks.</p><p>Includes synthetic teaching examples, control experiments and tests. The related preprint describes a controlled study of three of these readers. OpenAI Codex developed operational design details, generated synthetic teaching items, implemented the readers and training workflows, ran evaluations, analyzed results, and prepared tests and bilingual documentation. Claude Fable 5.2 provided automated critiques of the supplied source and documentation. These critiques are not academic peer review. No historical weights or restricted evaluation sets are distributed.</p>",
+  "keywords": [
+    "Arabic",
+    "natural language processing",
+    "question answering",
+    "synthetic data",
+    "neural networks"
+  ],
+  "language": "eng",
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.25415125",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-preprint"
+    }
+  ]
+}

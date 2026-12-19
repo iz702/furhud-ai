@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/iz702/furhud-ai"
+title: "FURHUD AI | فُرْهُد"
+version: "0.1.0"
+message: "Please cite this software and record the reader, learning rate, random seed and input data used."
+authors:
+  - family-names: "Al Zahrani"
+    given-names: "Abdulrahman Kheser"
+    orcid: "https://orcid.org/0009-0001-5492-1003"
+abstract: >-
+  FURHUD AI provides two neural readers for controlled experiments on Arabic
+  multiple-choice question answering. Training, prediction and scoring run
+  locally on a CPU. Synthetic examples illustrate direct extraction and
+  linking mentions across sentences. The examples cannot reproduce the
+  original research benchmarks.
+keywords:
+  - "Arabic"
+  - "natural language processing"
+  - "question answering"
+  - "synthetic data"
+  - "neural networks"
+references:
+  - type: unpublished
+    title: "Learning Rates and Lexical Links in Synthetic Arabic Question Answering"
+    authors:
+      - family-names: "Al Zahrani"
+        given-names: "Abdulrahman Kheser"
+        orcid: "https://orcid.org/0009-0001-5492-1003"
+    doi: "10.5281/zenodo.25415125"

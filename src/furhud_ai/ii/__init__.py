@@ -1,0 +1,1 @@
+"""Three-choice reader."""

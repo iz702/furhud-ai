@@ -1,0 +1,3 @@
+{"id":"en-direct","context":"Mira packed the map. Eli packed the compass. Rosa packed the rope. Mira boarded the ferry. Eli boarded the train. Rosa boarded the bus.","question":"Who packed the compass?","choices":["Mira","Eli","Rosa"]}
+{"id":"en-link","context":"Mira packed the map. Eli packed the compass. Rosa packed the rope. Mira boarded the ferry. Eli boarded the train. Rosa boarded the bus.","question":"Which vehicle carried the person who packed the compass?","choices":["train","bus","ferry"]}
+{"id":"en-swap","context":"Mira packed the map. Eli packed the compass. Rosa packed the rope. Mira boarded the ferry. Rosa boarded the train. Eli boarded the bus.","question":"Which vehicle carried the person who packed the compass?","choices":["train","bus","ferry"]}
