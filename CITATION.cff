@@ -4,6 +4,7 @@ license: Apache-2.0
 repository-code: "https://github.com/iz702/furhud-ai"
 title: "FURHUD AI | فُرْهُد"
 version: "0.1.0"
+doi: "10.5281/zenodo.25417446"
 message: "Please cite this software and record the reader, learning rate, random seed and input data used."
 authors:
   - family-names: "Al Zahrani"

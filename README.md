@@ -2,6 +2,8 @@
 
 # FURHUD AI | فُرْهُد
 
+[![Software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25417446.svg)](https://doi.org/10.5281/zenodo.25417446) [![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25415125.svg)](https://doi.org/10.5281/zenodo.25415125)
+
 **When does a correct answer depend on the spelling of a name?** FURHUD AI is a research toolkit for studying how neural readers encode words and connect information across Arabic sentences. Train small models and follow a link. To break it, replace names in the story. To redirect it, change internal connections while leaving every printed word intact.
 
 Two CPU implementations expose eleven variants. The readers choose among words from the story. You can compare them with simple lexical rules, inspect failures and challenge the experimental design. General architectural superiority and independent reasoning remain unproven.
