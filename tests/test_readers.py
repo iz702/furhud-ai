@@ -59,6 +59,41 @@ def historical_scores(branch, kind="T"):
     return module.replay(branch, kind)
 
 
+def score_spacing(x):
+    """Distance to the next larger magnitude in the original binary32 format."""
+    y = x.abs().float()
+    if not torch.equal(y.double(), x.abs()) or not torch.isfinite(y).all():
+        raise AssertionError("expected finite float32 values")
+    step = torch.nextafter(y, torch.full_like(y, torch.inf)).double() - y.double()
+    if not torch.isfinite(step).all():
+        raise AssertionError("no finite adjacent score")
+    return step
+
+
+def post_step_across_hosts(local, old, delta, label):
+    """T only. Compare against an independently measured historical bias offset."""
+    if local.shape != old.shape or local.ndim != 2 or not torch.isfinite(torch.tensor(delta)):
+        raise AssertionError("unexpected shapes or bias")
+    limit = ATOL + (score_spacing(local) + score_spacing(old)) * 0.5
+    error = local - old - delta
+    gaps = (error[:, :, None] - error[:, None, :]).abs()
+    prob = local.softmax(-1)
+    ref = old.softmax(-1)
+    print(
+        f"{label} unadjusted={float((local - old).abs().max()):.10g} "
+        f"residual={float(error.abs().max()):.10g} gap={float(gaps.max()):.10g} "
+        f"probability={float((prob - ref).abs().max()):.10g} "
+        f"prior_residual_and_gap_pass={bool((error.abs() <= ATOL).all() and (gaps <= ATOL).all())}"
+    )
+    if not torch.equal(local.argmax(-1), old.argmax(-1)):
+        raise AssertionError("archived choice changed")
+    if not (error.abs() <= limit).all():
+        raise AssertionError("cross-host T score outside propagation bound")
+    if not (gaps <= limit[:, :, None] + limit[:, None, :]).all():
+        raise AssertionError("cross-host T gap outside propagation bound")
+    torch.testing.assert_close(prob, ref, rtol=0, atol=ATOL)
+
+
 def check_archive(branch, historical, archived, source):
     """Guard against drift of the independent reference, with no candidate inputs."""
     for phase in ("initial", "after_step"):
@@ -73,7 +108,10 @@ def check_archive(branch, historical, archived, source):
         )
         # A single scalar measured from the two historical runs, never
         # fitted to candidate predictions, rows, or differences in scores.
-        torch.testing.assert_close(local, old + delta, rtol=0, atol=ATOL)
+        if phase == "after_step":
+            post_step_across_hosts(local, old, delta, f"T {branch} replay")
+            continue
+        torch.testing.assert_close(local, old, rtol=0, atol=ATOL)
         torch.testing.assert_close(
             local[:, :, None] - local[:, None, :],
             old[:, :, None] - old[:, None, :],
@@ -134,9 +172,7 @@ class ReaderTests(unittest.TestCase):
                         delta = historical["bias"] - ARCHIVE_BIAS[fixture][branch]
                         raw = torch.tensor([p["scores"] for p in results], dtype=torch.float64)
                         archived = torch.tensor(ref["after_step"], dtype=torch.float64)
-                        torch.testing.assert_close(raw, archived + delta, rtol=0, atol=ATOL)
-                        if not torch.equal(raw.argmax(-1), archived.argmax(-1)):
-                            self.fail("archived choice changed")
+                        post_step_across_hosts(raw, archived, delta, f"T {branch} package")
                         print(
                             f"T {branch} archive raw max={float((raw - archived).abs().max()):.10g} "
                             f"historical bias delta={delta:.10g} "
@@ -208,6 +244,15 @@ class ReaderTests(unittest.TestCase):
                     check_archive(branch, dict(fixed, after_step=shifted), ref, source)
                 with self.assertRaises(AssertionError):
                     check_archive(branch, dict(fixed, bias=fixed["bias"] + 1e-4), ref, source)
+
+        # Opposite residuals can each pass the scalar bound while their
+        # difference exceeds one scalar budget. A large shift must still fail.
+        base = torch.tensor([[-2.0, -3.0]], dtype=torch.float64)
+        pair = (base + torch.tensor([[0.75 * ATOL, -0.75 * ATOL]])).float().double()
+        post_step_across_hosts(pair, base, 0.0, "synthetic allowed gap")
+        for changed in (base + 2 * ATOL, base + torch.nan, base + torch.inf, base.flip(-1)):
+            with self.assertRaises(AssertionError):
+                post_step_across_hosts(changed.float().double(), base, 0.0, "synthetic rejection")
 
     @needs_reference
     def test_mutated_normalization_is_detected(self):
