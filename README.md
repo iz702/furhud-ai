@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/brand/furhud-social.png" alt="FURHUD AI | فُرْهُد" width="400">
+</p>
+
 [العربية](README.ar.md) · [Experiments](experiments/README.md) · [Scientific vision](docs/en/scientific-vision.md) · [Cite](CITATION.cff)
 
 # FURHUD AI | فُرْهُد
