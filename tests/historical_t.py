@@ -1,6 +1,6 @@
-"""Historical T replay for the CPU regression suite. No imports from the installed reader.
+"""Historical T and H replays for the CPU regression suite. No imports from the installed reader.
 
-Only for the fixed, public teaching rows. The two archived forward paths
+Only for the fixed, public teaching rows. The two archived T paths
 are the same except for the choice count. The encoder, attention blocks,
 token routines and scoring expressions are frozen copies. Keep this file
 independent when changing the production reader.
@@ -98,7 +98,9 @@ class Corpus:
             local = {name: j + 1 for j, name in enumerate(names)}
             for k, seq in [("context", cs), ("question", (qs,)), ("choices", (opts,))]:
                 for j, seg in enumerate(seq):
-                    loc = (i, j, slice(0, len(seg))) if k == "context" else (i, slice(0, len(seg)))
+                    loc = (
+                        (i, j, slice(0, len(seg))) if k == "context" else (i, slice(0, len(seg)))
+                    )
                     arrays[k][loc] = [encoded(t) for t in seg]
                     arrays[k + "_id"][loc] = [local[base(t)] for t in seg]
         self.tensors = {k: torch.from_numpy(v).int().to(device) for k, v in arrays.items()}
@@ -202,7 +204,9 @@ class CommonEncoder(nn.Module):
         )
         valid = all_chars.ne(0).any(-1)
         raw, morphology = self.word(all_chars)
-        sentence_pos = self.sentence_position(torch.arange(s, device=context.device).clamp_max(63))
+        sentence_pos = self.sentence_position(
+            torch.arange(s, device=context.device).clamp_max(63)
+        )
         sentence_pos = torch.cat((sentence_pos, self.question_tag[None]), 0)
         word_pos = self.word_position(torch.arange(extent, device=context.device).clamp_max(127))
         tokens = raw + morphology + sentence_pos[None, :, None, :] + word_pos[None, None, :, :]
@@ -262,7 +266,9 @@ class SequentialModel(nn.Module):
         for _ in range(2):
             seq = self.direct_block(seq, valid, equality)
         summary = gather_summary(seq[:, s * w : -count], qmask, self.encoder.query_scorer)
-        source_scores = (self.query_read(summary)[:, None] * seq[:, : s * w]).sum(-1) / math.sqrt(d)
+        source_scores = (self.query_read(summary)[:, None] * seq[:, : s * w]).sum(-1) / math.sqrt(
+            d
+        )
         source = masked_softmax(source_scores, cmask.flatten(1, 2))
         matches = equality[:, : s * w, -count:].to(source.dtype)
         evidence = (source[:, :, None] * matches).sum(1)
@@ -273,7 +279,131 @@ class SequentialModel(nn.Module):
         return (logits, {"source": source.reshape(b, s, w)}) if return_state else logits
 
 
-def replay(branch):
+class HistoricalMemory(nn.Module):
+    """Shared question-only reader and two-step event memory for G/A/U/I/H."""
+
+    def __init__(self, kind, encoder, width, slots):
+        super().__init__()
+        self.kind, self.encoder, self.width, self.slots = (kind, encoder, width, slots)
+        self.rank = min(3, slots)
+        self.write_key = nn.Linear(width, width)
+        self.form_analyses = nn.Parameter(torch.empty(slots, width))
+        self.evidence_analyses = nn.Parameter(torch.empty(slots, width))
+        self.predicate_score = nn.Linear(width, 1)
+        self.transport = nn.Linear(width, 2 * slots * self.rank, bias=False)
+        self.transport_base = nn.Parameter(torch.empty(2, slots, self.rank))
+        self.query_stage = nn.Linear(width, 5 * width)
+        self.question_mention = nn.Linear(width, 1)
+        self.stay_score = nn.Linear(width, 1)
+        self.role_step = nn.Parameter(torch.eye(slots))
+        self.gains = nn.Parameter(torch.tensor([2.0, 1.0]))
+        nn.init.normal_(self.form_analyses, std=0.25)
+        nn.init.normal_(self.evidence_analyses, std=0.25)
+        nn.init.normal_(self.transport_base, std=0.65)
+
+    def write(self, enc, raw, morphology, mask):
+        width_scale = math.sqrt(self.width)
+        form = raw if self.kind == "G" else morphology
+        prior = F.linear(form, self.form_analyses) / width_scale
+        evidence = F.linear(self.write_key(enc), self.evidence_analyses) / width_scale
+        if self.kind == "G":
+            analysis = prior + evidence
+        else:
+            analysis = (prior.log_softmax(-1) + evidence).log_softmax(-1)
+        written = masked_softmax(analysis.transpose(-2, -1), mask.unsqueeze(-2))
+        selector = masked_softmax(self.predicate_score(enc).squeeze(-1), mask)
+        event = (selector.unsqueeze(-1) * enc).sum(-2)
+        b, s = event.shape[:2]
+        transport_input = (written @ enc).mean(-2) if self.kind == "G" else event
+        dynamic = self.transport(transport_input).reshape(b, s, 2, self.slots, self.rank)
+        values = self.transport_base if self.kind == "U" else self.transport_base + dynamic
+        left, right = values.unbind(-3)
+        mixing = (left @ right.transpose(-2, -1) / math.sqrt(self.rank)).softmax(-1)
+        if self.kind == "U":
+            mixing = mixing.expand(b, s, -1, -1)
+        address = mixing @ written
+        return (address, event, dynamic, mixing, written, selector)
+
+    def forward(self, batch: Mapping[str, Tensor], return_state=False, patch=None):
+        enc, raw, morphology, mask, qt, qmask, question = self.encoder(batch)
+        b, s, w, d = enc.shape
+        k = self.slots
+        address, event, dynamic, mixing, analyses, predicate = self.write(
+            enc, raw, morphology, mask
+        )
+        if patch is not None:
+            raise ValueError("no interventions in this replay")
+        slot = address @ enc + self.evidence_analyses
+        event_ok = mask.any(-1)
+        queries = self.query_stage(question).reshape(b, 5, d) / math.sqrt(d)
+        q_start, q_seed, q_dest, q_entry, q_exit = queries.unbind(1)
+        seed = (slot * q_seed[:, None, None, :]).sum(-1)
+        entry = (slot * q_entry[:, None, None, :]).sum(-1)
+        out = (slot * q_exit[:, None, None, :]).sum(-1)
+        if self.kind == "U":
+            read_features = question[:, : self.rank]
+            seed = seed + (dynamic[:, :, 0] * read_features[:, None, None]).sum(-1)
+            entry = entry + (dynamic[:, :, 1] * read_features[:, None, None]).sum(-1)
+        flat_ids = batch["context_id"].reshape(b, s * w)
+        option_match = identity_matrix(flat_ids, batch["choices_id"]).to(enc.dtype)
+        if self.kind == "I":
+            contextual = F.normalize(enc.flatten(1, 2), dim=-1)
+            cosine = (contextual @ contextual.transpose(-2, -1)).clamp(-1, 1)
+            valid = mask.flatten(1, 2)
+            spelling = (8 * (cosine - 1)).exp() * (valid[:, :, None] & valid[:, None, :])
+        else:
+            spelling = identity_matrix(flat_ids, flat_ids).to(enc.dtype)
+        question_match = identity_matrix(flat_ids, batch["question_id"]).to(enc.dtype)
+        named = masked_softmax(self.question_mention(qt).squeeze(-1), qmask)
+        anchored = (question_match @ named.unsqueeze(-1)).reshape(b, s, w)
+        anchor = ((address @ anchored.unsqueeze(-1)).squeeze(-1) * entry.softmax(-1)).sum(-1)
+        start_logits = (event * q_start[:, None]).sum(-1) + F.softplus(
+            self.gains[0]
+        ) * torch.log1p(20 * anchor)
+        start = masked_softmax(start_logits, event_ok)
+        intermediate = (seed.softmax(-1).unsqueeze(-1) * address).sum(-2)
+        mentions = (intermediate.unsqueeze(-2) @ spelling.reshape(b, s, w, s * w)).reshape(
+            b, s, s, w
+        )
+        overlap = (mentions[:, :, :, None, :] * address[:, None, :, :, :]).sum(-1)
+        same = torch.eye(s, device=enc.device, dtype=torch.bool)[None, :, :, None]
+        eligible = event_ok[:, None, :, None] & (overlap.gt(0) | same)
+        if self.kind == "H":
+            eligible = eligible & same
+        edge_logits = (event * q_dest[:, None]).sum(-1)[:, None, :, None] + entry[:, None]
+        edge_logits = (
+            edge_logits
+            + (overlap + 1e-08).log()
+            + self.stay_score(question)[:, None, None, :] * same
+        )
+        transition = masked_softmax(
+            edge_logits.flatten(-2), eligible.expand_as(edge_logits).flatten(-2)
+        ).reshape(b, s, s, k)
+        arrival = (start[:, :, None, None] * transition).sum(1)
+        exit_roles = (out[:, :, None, :] + self.role_step).softmax(-1)
+        final_roles = (arrival.unsqueeze(-2) @ exit_roles).squeeze(-2)
+        source = (address * final_roles.unsqueeze(-1)).sum(-2)
+        evidence = (source.reshape(b, 1, s * w) @ option_match).squeeze(1)
+        logits = F.softplus(self.gains[1]) * (evidence + 1e-07).log()
+        if return_state:
+            return (
+                logits,
+                dict(
+                    address=address,
+                    source=source,
+                    transport=mixing,
+                    analyses=analyses,
+                    predicate=predicate,
+                    transition=transition,
+                    start=start,
+                    intermediate=intermediate,
+                    final_roles=final_roles,
+                ),
+            )
+        return logits
+
+
+def replay(branch, kind="T"):
     """Compute initial and post-AdamW raw scores on this machine, independently of the release."""
     count, seed = {"structure": (2, 17), "ii": (3, 211)}[branch]
     root = Path(__file__).resolve().parents[1] / "examples"
@@ -292,10 +422,18 @@ def replay(branch):
         raise ValueError("unexpected historical tutorial inputs")
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
-        m = SequentialModel(CommonEncoder(64, 2, 4, 512, MARK_IDS), 64, 4, 4)
+        encoder = CommonEncoder(64, 2, 4, 512, MARK_IDS)
+        if kind == "T":
+            m = SequentialModel(encoder, 64, 4, 4)
+        elif kind == "H" and branch == "structure":
+            m = HistoricalMemory("H", encoder, 64, 4)
+        else:
+            raise ValueError("unexpected historical reader")
         if branch == "ii":
             torch.manual_seed(seed + 1000003)
-        opt = torch.optim.AdamW(m.parameters(), lr=0.0007, weight_decay=0.01, foreach=False)
+        opt = torch.optim.AdamW(
+            m.parameters(), lr=0.0007 if kind == "T" else 0.002, weight_decay=0.01, foreach=False
+        )
         rng = np.random.default_rng(
             np.random.SeedSequence([seed, 1] if count == 2 else [seed, 1, 8801])
         )
@@ -312,6 +450,9 @@ def replay(branch):
             m(train.batch(ix)), train.answers.index_select(0, torch.as_tensor(ix))
         )
         loss.backward()
+        if kind == "H":
+            opt.step()
+            return dict(initial=before, after_step=scores())
         gradient = m.option_read.bias.grad.item()
         opt.step()
         return dict(

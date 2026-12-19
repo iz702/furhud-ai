@@ -23,7 +23,9 @@ fixtures = {
 }
 host = (platform.system(), platform.machine())
 fixture = fixtures.get(host)
-REFERENCE = json.loads((BASE / "tests" / fixture).read_text(encoding="utf-8")) if fixture else None
+REFERENCE = (
+    json.loads((BASE / "tests" / fixture).read_text(encoding="utf-8")) if fixture else None
+)
 needs_reference = unittest.skipUnless(
     REFERENCE is not None, f"no original numerical reference for {host}"
 )
@@ -31,30 +33,33 @@ ATOL = 1e-5
 torch.set_num_threads(1)
 
 
-# Only the two post-step T raw-score checks on Linux x86_64 need this
-# extra cross-host check. These bias values are from a replay of the locked
-# original implementations that matched every archived score exactly.
-EMULATED_T_BIAS = {"structure": 0.044870756566524506, "ii": 0.09338142722845078}
-T_SNAPSHOT_SHA256 = "44c03b9c753bd0d599e5f350fbb52a6d416b4ac07e7b1454fe1a5d30f16316f8"
+# Original T replays reproduced every stored score before the final
+# bias of each protocol was recorded. No fitted offsets or candidate scores.
+ARCHIVE_BIAS = {
+    "reference-x86.json": {"structure": 0.044870756566524506, "ii": 0.09338142722845078},
+    "reference-linux.json": {"structure": 0.04415299743413925, "ii": 0.09345199912786484},
+    "reference.json": {"structure": 0.044870756566524506, "ii": 0.09404972940683365},
+}
+SNAPSHOT_SHA256 = "7e81a600b56f5bbbc652c732fd5f4ab7764ac029ad15ec51406325d93d4358b3"
 
 
-def historical_scores(branch):
-    """Run the test-only historical snapshot before the candidate's T update."""
+def historical_scores(branch, kind="T"):
+    """Run the test-only historical snapshot before the candidate update."""
     snapshot = BASE / "tests" / "historical_t.py"
     if (
         hashlib.sha256(snapshot.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-        != T_SNAPSHOT_SHA256
+        != SNAPSHOT_SHA256
     ):
-        raise AssertionError("historical T snapshot changed")
+        raise AssertionError("historical snapshot changed")
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("historical_t", snapshot)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.replay(branch)
+    return module.replay(branch, kind)
 
 
-def check_archive(branch, historical, archived):
+def check_archive(branch, historical, archived, source):
     """Guard against drift of the independent reference, with no candidate inputs."""
     for phase in ("initial", "after_step"):
         old = torch.tensor(archived[phase], dtype=torch.float64)
@@ -63,7 +68,9 @@ def check_archive(branch, historical, archived):
             raise AssertionError("reference shape mismatch")
         if not torch.equal(local.argmax(-1), old.argmax(-1)):
             raise AssertionError("reference choice changed")
-        delta = historical["bias"] - EMULATED_T_BIAS[branch] if phase == "after_step" else 0.0
+        delta = (
+            historical["bias"] - ARCHIVE_BIAS[source][branch] if phase == "after_step" else 0.0
+        )
         # A single scalar measured from the two historical runs, never
         # fitted to candidate predictions, rows, or differences in scores.
         torch.testing.assert_close(local, old + delta, rtol=0, atol=ATOL)
@@ -118,11 +125,13 @@ class ReaderTests(unittest.TestCase):
                             after.option_read.bias.item(), historical["bias"], delta=ATOL
                         )
                         self.assertAlmostEqual(
-                            after.option_read.bias.grad.item(), historical["gradient"], delta=1e-10
+                            after.option_read.bias.grad.item(),
+                            historical["gradient"],
+                            delta=1e-10,
                         )
-                    if historical is not None and host == ("Linux", "x86_64"):
-                        check_archive(branch, historical, ref)
-                        delta = historical["bias"] - EMULATED_T_BIAS[branch]
+                    if kind == "T":
+                        check_archive(branch, historical, ref, fixture)
+                        delta = historical["bias"] - ARCHIVE_BIAS[fixture][branch]
                         raw = torch.tensor([p["scores"] for p in results], dtype=torch.float64)
                         archived = torch.tensor(ref["after_step"], dtype=torch.float64)
                         torch.testing.assert_close(raw, archived + delta, rtol=0, atol=ATOL)
@@ -134,15 +143,44 @@ class ReaderTests(unittest.TestCase):
                             f"historical bias gradient={historical['gradient']:.10g} "
                             f"same-host raw max={float((raw - torch.tensor(historical['after_step'], dtype=torch.float64)).abs().max()):.10g}"
                         )
+                    elif kind == "H" and host == ("Darwin", "arm64"):
+                        # Compare unmodified raw scores to a separately trained frozen H.
+                        replay = historical_scores(branch, "H")
+                        self.compare(rows, results, replay["after_step"])
+                        self.compare(rows, predict(branch, before, rows), replay["initial"])
+                        raw = torch.tensor([p["scores"] for p in results], dtype=torch.float64)
+                        old = torch.tensor(ref["after_step"], dtype=torch.float64)
+                        local = torch.tensor(replay["after_step"], dtype=torch.float64)
+                        # Extra cross-host checks. Keep the platform spread and
+                        # probability tolerance independent of the tested scores.
+                        frozen = torch.tensor(
+                            [
+                                json.loads((BASE / "tests" / file).read_text(encoding="utf-8"))[
+                                    "structure"
+                                ]["H"]["after_step"]
+                                for file in fixtures.values()
+                            ],
+                            dtype=torch.float64,
+                        )
+                        spread = float((frozen.amax(0) - frozen.amin(0)).max())
+                        print(
+                            f"H archive raw max={float((raw - old).abs().max()):.10g} archived spread={spread:.10g} same-host raw max={float((raw - local).abs().max()):.10g}"
+                        )
+                        for matrix in (raw, local):
+                            self.assertTrue(torch.equal(matrix.argmax(-1), old.argmax(-1)))
+                            self.assertLessEqual(float((matrix - old).abs().max()), spread)
+                            torch.testing.assert_close(
+                                matrix.softmax(-1), old.softmax(-1), rtol=0, atol=ATOL
+                            )
                     else:
                         self.compare(rows, results, ref["after_step"])
 
-    def test_t_detects_score_changes_even_with_unchanged_choice(self):
-        for branch in ("structure", "ii"):
+    def test_replay_detects_score_changes_even_with_unchanged_choice(self):
+        for branch, kind in (("structure", "T"), ("ii", "T"), ("structure", "H")):
             rows = both_orders(examples(branch))
-            expected = historical_scores(branch)["after_step"]
+            expected = historical_scores(branch, kind)["after_step"]
             for pattern in ("single", "row", "all"):
-                with self.subTest(branch=branch, pattern=pattern):
+                with self.subTest(branch=branch, kind=kind, pattern=pattern):
                     simulated = []
                     for i, (q, ref) in enumerate(zip(rows, expected, strict=True)):
                         scores = list(ref)
@@ -151,22 +189,25 @@ class ReaderTests(unittest.TestCase):
                         if pattern == "single" and i == 0:
                             scores[ref.index(max(ref))] += 1e-4
                         simulated.append(
-                            dict(scores=scores, prediction=q["choices"][scores.index(max(scores))])
+                            dict(
+                                scores=scores, prediction=q["choices"][scores.index(max(scores))]
+                            )
                         )
                     with self.assertRaises(AssertionError):
                         self.compare(rows, simulated, expected)
 
     def test_t_archive_requires_independently_measured_bias(self):
-        frozen = json.loads((BASE / "tests" / "reference-x86.json").read_text(encoding="utf-8"))
-        for branch in ("structure", "ii"):
-            ref = frozen[branch]["T"]
-            fixture = dict(ref, bias=EMULATED_T_BIAS[branch])
-            check_archive(branch, fixture, ref)
-            shifted = [[v + 1e-4 for v in row] for row in ref["after_step"]]
-            with self.assertRaises(AssertionError):
-                check_archive(branch, dict(fixture, after_step=shifted), ref)
-            with self.assertRaises(AssertionError):
-                check_archive(branch, dict(fixture, bias=fixture["bias"] + 1e-4), ref)
+        for source, bias in ARCHIVE_BIAS.items():
+            frozen = json.loads((BASE / "tests" / source).read_text(encoding="utf-8"))
+            for branch in ("structure", "ii"):
+                ref = frozen[branch]["T"]
+                fixed = dict(ref, bias=bias[branch])
+                check_archive(branch, fixed, ref, source)
+                shifted = [[v + 1e-4 for v in row] for row in ref["after_step"]]
+                with self.assertRaises(AssertionError):
+                    check_archive(branch, dict(fixed, after_step=shifted), ref, source)
+                with self.assertRaises(AssertionError):
+                    check_archive(branch, dict(fixed, bias=fixed["bias"] + 1e-4), ref, source)
 
     @needs_reference
     def test_mutated_normalization_is_detected(self):
@@ -393,7 +434,9 @@ class ScoringTests(unittest.TestCase):
 
     def test_wrong_and_tied(self):
         wrong = dict(self.pred, prediction=self.q["choices"][1], scores=[0.0, 1.0])
-        self.assertEqual(grade("structure", [self.q], [wrong], [self.k], variant="A")["correct"], 0)
+        self.assertEqual(
+            grade("structure", [self.q], [wrong], [self.k], variant="A")["correct"], 0
+        )
         tied = dict(self.pred, scores=[1.0, 1.0])
         self.assertEqual(grade("structure", [self.q], [tied], [self.k], variant="A")["ties"], 1)
 
