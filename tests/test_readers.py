@@ -1,5 +1,6 @@
 """Numerical references come from the historical implementations on new examples."""
 
+import hashlib
 import json
 import platform
 import tempfile
@@ -30,6 +31,50 @@ ATOL = 1e-5
 torch.set_num_threads(1)
 
 
+# Only the two post-step T raw-score checks on Linux x86_64 need this
+# extra cross-host check. These bias values are from a replay of the locked
+# original implementations that matched every archived score exactly.
+EMULATED_T_BIAS = {"structure": 0.044870756566524506, "ii": 0.09338142722845078}
+T_SNAPSHOT_SHA256 = "44c03b9c753bd0d599e5f350fbb52a6d416b4ac07e7b1454fe1a5d30f16316f8"
+
+
+def historical_scores(branch):
+    """Run the test-only historical snapshot before the candidate's T update."""
+    snapshot = BASE / "tests" / "historical_t.py"
+    if (
+        hashlib.sha256(snapshot.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        != T_SNAPSHOT_SHA256
+    ):
+        raise AssertionError("historical T snapshot changed")
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("historical_t", snapshot)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.replay(branch)
+
+
+def check_archive(branch, historical, archived):
+    """Guard against drift of the independent reference, with no candidate inputs."""
+    for phase in ("initial", "after_step"):
+        old = torch.tensor(archived[phase], dtype=torch.float64)
+        local = torch.tensor(historical[phase], dtype=torch.float64)
+        if old.shape != local.shape or old.shape != (8, 2 if branch == "structure" else 3):
+            raise AssertionError("reference shape mismatch")
+        if not torch.equal(local.argmax(-1), old.argmax(-1)):
+            raise AssertionError("reference choice changed")
+        delta = historical["bias"] - EMULATED_T_BIAS[branch] if phase == "after_step" else 0.0
+        # A single scalar measured from the two historical runs, never
+        # fitted to candidate predictions, rows, or differences in scores.
+        torch.testing.assert_close(local, old + delta, rtol=0, atol=ATOL)
+        torch.testing.assert_close(
+            local[:, :, None] - local[:, None, :],
+            old[:, :, None] - old[:, None, :],
+            rtol=0,
+            atol=ATOL,
+        )
+
+
 def examples(branch, suffix=""):
     return read(BASE / "examples" / (branch + suffix + ".jsonl"))
 
@@ -41,6 +86,7 @@ def both_orders(rows):
 class ReaderTests(unittest.TestCase):
     def compare(self, rows, pred, expected):
         self.assertEqual(len(pred), len(rows))
+        self.assertEqual(len(expected), len(rows))
         for q, p, z in zip(rows, pred, expected, strict=True):
             self.assertEqual(p["prediction"], q["choices"][z.index(max(z))])
             torch.testing.assert_close(
@@ -55,6 +101,7 @@ class ReaderTests(unittest.TestCase):
             rows = both_orders(examples(branch))
             for kind in kinds:
                 with self.subTest(branch=branch, kind=kind):
+                    historical = historical_scores(branch) if kind == "T" else None
                     before = initialize(branch, kind, SEEDS[branch])
                     ref = REFERENCE[branch][kind]
                     self.compare(rows, predict(branch, before, rows), ref["initial"])
@@ -62,7 +109,64 @@ class ReaderTests(unittest.TestCase):
                         branch, kind, SEEDS[branch], examples(branch, "-train"), epochs=1
                     )
                     self.assertTrue(0 < loss[0] < 100)
-                    self.compare(rows, predict(branch, after, rows), ref["after_step"])
+                    results = predict(branch, after, rows)
+                    if historical is not None:
+                        # Strict equality of choice and absolute raw-score agreement
+                        # against a separate training path on this CPU. No centering.
+                        self.compare(rows, results, historical["after_step"])
+                        self.assertAlmostEqual(
+                            after.option_read.bias.item(), historical["bias"], delta=ATOL
+                        )
+                        self.assertAlmostEqual(
+                            after.option_read.bias.grad.item(), historical["gradient"], delta=1e-10
+                        )
+                    if historical is not None and host == ("Linux", "x86_64"):
+                        check_archive(branch, historical, ref)
+                        delta = historical["bias"] - EMULATED_T_BIAS[branch]
+                        raw = torch.tensor([p["scores"] for p in results], dtype=torch.float64)
+                        archived = torch.tensor(ref["after_step"], dtype=torch.float64)
+                        torch.testing.assert_close(raw, archived + delta, rtol=0, atol=ATOL)
+                        if not torch.equal(raw.argmax(-1), archived.argmax(-1)):
+                            self.fail("archived choice changed")
+                        print(
+                            f"T {branch} archive raw max={float((raw - archived).abs().max()):.10g} "
+                            f"historical bias delta={delta:.10g} "
+                            f"historical bias gradient={historical['gradient']:.10g} "
+                            f"same-host raw max={float((raw - torch.tensor(historical['after_step'], dtype=torch.float64)).abs().max()):.10g}"
+                        )
+                    else:
+                        self.compare(rows, results, ref["after_step"])
+
+    def test_t_detects_score_changes_even_with_unchanged_choice(self):
+        for branch in ("structure", "ii"):
+            rows = both_orders(examples(branch))
+            expected = historical_scores(branch)["after_step"]
+            for pattern in ("single", "row", "all"):
+                with self.subTest(branch=branch, pattern=pattern):
+                    simulated = []
+                    for i, (q, ref) in enumerate(zip(rows, expected, strict=True)):
+                        scores = list(ref)
+                        if pattern == "all" or (pattern == "row" and i == 0):
+                            scores = [v + 1e-4 for v in scores]
+                        if pattern == "single" and i == 0:
+                            scores[ref.index(max(ref))] += 1e-4
+                        simulated.append(
+                            dict(scores=scores, prediction=q["choices"][scores.index(max(scores))])
+                        )
+                    with self.assertRaises(AssertionError):
+                        self.compare(rows, simulated, expected)
+
+    def test_t_archive_requires_independently_measured_bias(self):
+        frozen = json.loads((BASE / "tests" / "reference-x86.json").read_text(encoding="utf-8"))
+        for branch in ("structure", "ii"):
+            ref = frozen[branch]["T"]
+            fixture = dict(ref, bias=EMULATED_T_BIAS[branch])
+            check_archive(branch, fixture, ref)
+            shifted = [[v + 1e-4 for v in row] for row in ref["after_step"]]
+            with self.assertRaises(AssertionError):
+                check_archive(branch, dict(fixture, after_step=shifted), ref)
+            with self.assertRaises(AssertionError):
+                check_archive(branch, dict(fixture, bias=fixture["bias"] + 1e-4), ref)
 
     @needs_reference
     def test_mutated_normalization_is_detected(self):
