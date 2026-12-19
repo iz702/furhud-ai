@@ -6,9 +6,9 @@
 
 ## Where the questions came from
 
-Three ideas in the Arabic linguistic tradition motivate different questions.
+Our questions draw on features of Arabic writing and on how Arabic scholars organized knowledge and described sentences.
 
-- **Numerical representation.** In [ḥisāb al-jummal](https://www.columbia.edu/itc/mealac/pritchett/00urduhindilinks/txt_abjad_farooqi.pdf), letters carry conventional numerical values. A sum gives the same result after a permutation of letters. Which distinctions must a useful encoding preserve?
+- **Numerical representation of words.** Swapping the last two letters of عَلَم (“flag”) gives عَمَل (“work”). Changing only the diacritics gives عِلْم (“knowledge”). How can a numerical representation preserve both distinctions? When the diacritics are absent, how can a reader use context to interpret علم?
 - **Organization of knowledge.** [Al-Khalīl ibn Aḥmad al-Farāhīdī's arrangement of letters in Kitāb al-ʿAyn](https://azhar.eg/details-multi-portal/PgrID/3501/PageID/1480/ArtMID/3500/ArticleID/10171) uses places of articulation. A choice of ordering makes particular relationships easier to retrieve. What might a computational reader retrieve if it could group related forms across different spellings?
 - **Relations in a sentence.** [Work on Sībawayhi's Kitāb](https://toc.library.ethz.ch/objects/pdf/z01_978-90-04-17816-8_01.pdf) examines questions including word order and definiteness. A modern experiment can ask whether a reader follows who did what when the words recur in a different arrangement.
 
@@ -16,7 +16,7 @@ These computational questions are our own. Historical scholarship motivates them
 
 ## What the software actually encodes
 
-In the three-choice engine, [the input code](../../src/furhud_ai/ii/data.py) assigns character identifiers from Unicode and a byte fallback. [The encoder](../../src/furhud_ai/ii/models.py) uses learned character vectors, positions, adjacent characters and diacritics. A separate local identifier lets some readers match words after stripping combining marks. The implementation uses neither historical letter sums nor an explicit root-and-pattern analyzer.
+In the three-choice engine, [the input code](../../src/furhud_ai/ii/data.py) assigns character identifiers from Unicode and a byte fallback. [The encoder](../../src/furhud_ai/ii/models.py) uses learned character vectors, positions, adjacent characters and diacritics. A separate local identifier lets some readers match words after stripping combining marks. The engine does not explicitly extract roots or morphological patterns.
 
 Try this in a Python interpreter after [installation](../../README.md).
 
