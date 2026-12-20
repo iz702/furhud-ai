@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="assets/brand/furhud-social.png" alt="FURHUD AI | فُرْهُد" width="400">
+  <a href="https://furhud.mishhar.com/?lang=en">
+    <img src="assets/brand/furhud-social.png" alt="FURHUD AI | فُرْهُد" width="400">
+  </a>
 </p>
 
-[العربية](README.ar.md) · [Experiments](experiments/README.md) · [Scientific vision](docs/en/scientific-vision.md) · [Cite](CITATION.cff)
+[العربية](README.ar.md) · [Project card](https://furhud.mishhar.com/?lang=en) · [Experiments](experiments/README.md) · [Scientific vision](docs/en/scientific-vision.md) · [Cite](CITATION.cff)
 
 # FURHUD AI | فُرْهُد
 
