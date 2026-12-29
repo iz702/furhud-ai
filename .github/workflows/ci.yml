@@ -24,8 +24,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install and test the CPU package
+      - name: Verify installed imports, readers and experience-order JSON on CPU
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           . "$RUNNER_TEMP/venv/bin/activate"
+          echo "Testing Git commit $GITHUB_SHA on $RUNNER_OS ($RUNNER_ARCH)"
           sh scripts/check_install.sh
+          python -I scripts/check_dist.py
+          python -I -m furhud_ai.cpu furhud_ai.rates --seed 0 --json > "$RUNNER_TEMP/rates.json"
+          python -I scripts/check_rates.py "$RUNNER_TEMP/rates.json"
+
+      - name: Smoke-test a second seed and the optional intervention
+        run: |
+          . "$RUNNER_TEMP/venv/bin/activate"
+          printf '%s\n' XY AC 0 q | python -I -m furhud_ai.experience_order --interactive
+          python -I -m furhud_ai.experience_order --seed 31 --intervene --language en < /dev/null

@@ -41,3 +41,9 @@ Changing a link can reveal what the reader uses. A correct answer alone cannot e
 2. **Binding and inference.** Can a reader reach a conclusion absent from the passage verbatim, change it when a premise changes and withhold it when a premise disappears? Compare with direct extraction and lexical matching.
 3. **Computational efficiency.** Compare accuracy, runtime and peak memory under matched training budgets and comparable learning-rate searches. Report regressions alongside improvements.
 4. **Epistemic independence.** The broader aspiration is to derive and revise conclusions from evidence. A narrow, testable step would be to check a new conclusion against held-out facts and revise it after contradictory evidence. Success on that step would establish only the measured behavior. The present experiments leave the broader aspiration untested.
+
+## Can the controller use what a probe can read?
+
+In the [sensor exercise](experience-order.md), a linear probe tries to read the first rule from a state. The controller's head trains on the second rule. One can succeed while the other fails. Recent evidence and template-specific correlations may help a probe. Success alone cannot establish that the controller uses the information, and failure leaves other representations possible.
+
+The exercise changes the order of evidence within a sequence while holding the training schedule fixed. It leaves AS unchanged and provides no evidence of an AS advantage, independent memory or clinical validity. Displaying numerical signals in Arabic cannot test language comprehension. See the [roadmap](roadmap.md).

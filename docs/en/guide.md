@@ -2,6 +2,8 @@
 
 # From an Arabic story to a choice
 
+**For the sequence exercise**, run `python -I -m furhud_ai.experience_order --interactive --language en` after [installation](../../QUICKSTART.md). The [packet guide](experience-order.md) covers seeds, partitions, JSON, generalization across time and optional interventions. The sensor exercise bypasses text processing. The sections below apply to the Arabic readers.
+
 The two readers have separate [Structure](../../src/furhud_ai/structure/models.py) and [II](../../src/furhud_ai/ii/models.py) implementations. Each uses its own `data.py`. The [training code](../../src/furhud_ai/engine.py) selects the matching version. Never exchange their checkpoints or evaluation keys.
 
 ```text
@@ -26,6 +28,8 @@ The encoder separates sentences and words without a fitted vocabulary. Arabic-bl
 The tested configuration uses width 64, 2 layers, 4 attention heads, 4 slots and a character table of 512 entries. Padding masks prevent empty positions from taking probability mass. In A, marks contribute to competing word analyses and contextual evidence adjusts them. A learned token distribution summarizes the event for a low-rank mixing matrix. A slot has no guaranteed linguistic label. G mixes general writes conditioned on their average. The question influences the starting sentence, intermediate roles, transition and exit. Matching the final source positions to choices produces evidence. A maximum tie selects the first option and is counted.
 
 In Structure, U makes mixing independent of the event, I uses contextual similarity for intermediate mentions, and H prevents crossing sentence boundaries. In II, AR and G use row softmax. AS and GS alternate log normalizations across rows and columns for 16 cycles, ending with columns. This finite procedure can miss the row target. See the [measured residuals](results.md).
+
+The [ship example](../../experiments/README.md) redirects a link while keeping the text fixed. Compare `scores` with `prediction` in its `--json` output. Scores can move and the gap between the top two can shrink while the same option still leads. The [sensor exercise](experience-order.md) uses a separate rule that compares a single score with a threshold.
 
 ### Training, prediction and scoring
 
@@ -72,6 +76,6 @@ If installation cannot find a wheel, check the Python version, CPU index and sys
 
 ### Citation
 
-For a local experiment, record **FURHUD AI | فُرْهُد, 0.1.0**, the archive SHA-256, branch, variant, learning rate, seed, command and data. See the [citation file](../../CITATION.cff) for version metadata. Cite the paper separately when discussing its results.
+For a local experiment, record **FURHUD AI | فُرْهُد, 0.2.0**, the archive SHA-256, branch, variant, learning rate, seed, command and data. See the [citation file](../../CITATION.cff) for version metadata. Cite the paper separately when discussing its results.
 
 **Input limits.** The inherited escape encoding for characters outside ASCII and the Arabic block can reuse character IDs treated as Arabic marks. Keep inputs in the intended alphabet when testing claims about vocalization. The CLI limits files and padded tensor sizes before model execution. See [security and input budgets](../../SECURITY.md). Keep a private run record with data digest, training command, seed, rate, losses and state digest. A checkpoint alone cannot recover the experiment.

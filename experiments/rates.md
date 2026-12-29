@@ -3,8 +3,8 @@
 After installation, run either command locally. Each trains all six models on CPU.
 
 ```sh
-python -m furhud_ai.rates
-python -m furhud_ai.rates --seed 0 --json
+python -I -m furhud_ai.cpu furhud_ai.rates
+python -I -m furhud_ai.cpu furhud_ai.rates --seed 0 --json
 ```
 
 ## What changes?

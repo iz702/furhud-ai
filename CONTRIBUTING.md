@@ -6,7 +6,7 @@ Start with the [installation](README.md) in a fresh environment. To develop, ins
 
 ```sh
 python -m pip install --no-build-isolation --no-deps -e .
-python -m unittest discover -s tests -v
+python -I -m furhud_ai.cpu unittest discover -s tests -v
 ```
 
 Keep the 2-choice and 3-choice protocols separate. For a change to the encoder or equations include a narrow regression test and explain the expected score differences. Compare identical seeds and examples, retain failures, report ties and separate question accuracy from family success. [Numerical testing](tests/README.md) · [Scientific record](docs/en/results.md)

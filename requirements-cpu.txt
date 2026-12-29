@@ -24,10 +24,11 @@ setuptools==84.2.1 \
     --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
 sympy==1.14.0 \
     --hash=sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5
-torch==2.15.0 ; sys_platform == "darwin" \
+torch==2.15.0 ; sys_platform == "darwin" and platform_machine == "arm64" \
     --hash=sha256:593e5fd0c204284890d1c3dff643be34e549e1d24523e13402510f960d4da438
-torch==2.15.0+cpu ; sys_platform == "linux" \
-    --hash=sha256:75941d429aaf4450bcd364345d7677e2d54aad45b38fbfcb1c0552450a6e9c40 \
+torch==2.16.0+cpu ; sys_platform == "linux" and (platform_machine == "aarch64" or platform_machine == "arm64") \
+    --hash=sha256:674cea895e38e9fe44baeb95554083576266e5a3aaa8edf67d2b1d89439dc03e
+torch==2.15.0+cpu ; sys_platform == "linux" and platform_machine == "x86_64" \
     --hash=sha256:0955c7e3446326293f48af18fad67872fa31dee5a36a87690eb9e5be8b465be3
 typing_extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
