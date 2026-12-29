@@ -4,6 +4,8 @@ license: Apache-2.0
 repository-code: "https://github.com/iz702/furhud-ai"
 title: "FURHUD AI | فُرْهُد"
 version: "0.2.0"
+doi: "10.5281/zenodo.25755677"
+date-released: 2026-12-29
 message: "Cite FURHUD AI v0.2.0 and the exact commit. Include the reader, learning rate, seed, platform and data used."
 authors:
   - family-names: "Al Zahrani"

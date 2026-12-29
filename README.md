@@ -8,9 +8,9 @@
 
 # FURHUD AI | فُرْهُد
 
-Historical links for software **v0.1.0** and the related preprint
+Archived software **v0.2.0** and the related preprint
 
-[![v0.1.0 archive DOI only](https://zenodo.org/badge/DOI/10.5281/zenodo.25417446.svg)](https://doi.org/10.5281/zenodo.25417446) [![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25415125.svg)](https://doi.org/10.5281/zenodo.25415125)
+[![FURHUD AI v0.2.0 DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25755677.svg)](https://doi.org/10.5281/zenodo.25755677) [![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25415125.svg)](https://doi.org/10.5281/zenodo.25415125)
 
 **Can a reader change its answer when a link between names moves but the printed story stays the same?** FURHUD AI lets you trace scores and choices in short Arabic stories and compare them with lexical matching. Two CPU readers expose eleven variants.
 
@@ -109,7 +109,7 @@ The teaching items and tiny training runs are new. Historical weights, test bank
 
 ### What to cite
 
-- For runs with FURHUD AI 0.2.0, use [CITATION.cff](CITATION.cff) and include the exact Git commit, input data, reader, seed, learning rate and platform. The [archived software DOI](https://doi.org/10.5281/zenodo.25417446) belongs to **v0.1.0** only.
+- For runs with [FURHUD AI v0.2.0](https://doi.org/10.5281/zenodo.25755677), cite the software using [CITATION.cff](CITATION.cff) and include the exact Git commit, input data, reader, seed, learning rate and platform. For the earlier release, cite the [v0.1.0 archive](https://doi.org/10.5281/zenodo.25417446).
 - For the comparison of AS, AR and G at two learning rates, cite the [author preprint](https://doi.org/10.5281/zenodo.25415125). The [experiment guide](docs/en/lineage.md) explains how those models relate to the II family and which observations the tutorial leaves out.
 
 The [Apache-2.0 license](LICENSE) covers this source distribution. The preprint and external materials have separate terms.
