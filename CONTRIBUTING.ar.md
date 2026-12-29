@@ -6,7 +6,7 @@
 
 ```sh
 python -m pip install --no-build-isolation --no-deps -e .
-python -m unittest discover -s tests -v
+python -I -m furhud_ai.cpu unittest discover -s tests -v
 ```
 
 افصل بروتوكول الخيارين (2) عن بروتوكول الخيارات الثلاثة (3). إذا عدّلت المرمّز أو المعادلات فأضف اختبارًا محددًا واشرح الفروق المتوقعة في الدرجات. ثبّت البذور والأمثلة في المقارنة، واحتفظ بالإخفاقات، وأبلغ عن التعادلات، وافصل دقة السؤال عن إتقان العائلة. [الاختبار العددي](tests/README.ar.md) · [السجل العلمي](docs/ar/results.md)

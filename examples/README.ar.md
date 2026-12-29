@@ -8,12 +8,12 @@
 
 ```sh
 mkdir -p runs
-python -m furhud_ai train structure A runs/a.npz examples/structure-train.jsonl
-python -m furhud_ai predict structure A runs/a.npz examples/structure.jsonl runs/a.jsonl
-python -m furhud_ai score structure A examples/structure.jsonl runs/a.jsonl examples/structure-gold.jsonl
-python -m furhud_ai train ii AS runs/as.npz examples/ii-train.jsonl
-python -m furhud_ai predict ii AS runs/as.npz examples/ii.jsonl runs/as.jsonl
-python -m furhud_ai score ii AS examples/ii.jsonl runs/as.jsonl examples/ii-gold.jsonl
+python -I -m furhud_ai.cpu furhud_ai train structure A runs/a.npz examples/structure-train.jsonl
+python -I -m furhud_ai.cpu furhud_ai predict structure A runs/a.npz examples/structure.jsonl runs/a.jsonl
+python -I -m furhud_ai.cpu furhud_ai score structure A examples/structure.jsonl runs/a.jsonl examples/structure-gold.jsonl
+python -I -m furhud_ai.cpu furhud_ai train ii AS runs/as.npz examples/ii-train.jsonl
+python -I -m furhud_ai.cpu furhud_ai predict ii AS runs/as.npz examples/ii.jsonl runs/as.jsonl
+python -I -m furhud_ai.cpu furhud_ai score ii AS examples/ii.jsonl runs/as.jsonl examples/ii-gold.jsonl
 ```
 
 يظهر سطرا التصحيح بالصيغة الآتية.
@@ -29,9 +29,9 @@ python -m furhud_ai score ii AS examples/ii.jsonl runs/as.jsonl examples/ii-gold
 
 ```sh
 for model in A G; do
-  python -m furhud_ai train structure "$model" "runs/$model-fixed.npz" examples/structure-train.jsonl --learning-rate 0.0007 --seed 17
-  python -m furhud_ai predict structure "$model" "runs/$model-fixed.npz" examples/structure.jsonl "runs/$model-fixed.jsonl"
-  python -m furhud_ai score structure "$model" examples/structure.jsonl "runs/$model-fixed.jsonl" examples/structure-gold.jsonl
+  python -I -m furhud_ai.cpu furhud_ai train structure "$model" "runs/$model-fixed.npz" examples/structure-train.jsonl --learning-rate 0.0007 --seed 17
+  python -I -m furhud_ai.cpu furhud_ai predict structure "$model" "runs/$model-fixed.npz" examples/structure.jsonl "runs/$model-fixed.jsonl"
+  python -I -m furhud_ai.cpu furhud_ai score structure "$model" examples/structure.jsonl "runs/$model-fixed.jsonl" examples/structure-gold.jsonl
 done
 ```
 
@@ -45,6 +45,14 @@ done
 
 جرّب تغيير المرسلة في نسخة مستقلة. حدّث المرجع قبل التنبؤ بمعزل عن النموذج. يكتسب تغيّر الإجابة معناه عندما تغيّر القصة بالفعل من تؤدي الدور.
 
-### ما المتاح للقارئ قبل التدريب؟
+تخلو القصص الافتراضية من التشكيل. راجع [المدخلات المتاحة قبل التدريب](../docs/ar/lineage.md) قبل تفسير أثر التطابق اللفظي.
 
-تخلو القصص العربية التعليمية الافتراضية من التشكيل. لذلك يكون دخل الحركات في الترجيح الأولي للصيغة لدى A وAS وAR صفرًا، بينما يتلقى G إشارة من رسم الكلمة. لا تقيس هذه القصص فائدة التشكيل. قارن «سلمى» و«سَلْمَى» في اختبارات القارئ. يشترط الانتقال بين جملتين مختلفتين في AS وAR وG اشتراكهما في معرّف لفظي. هذا الشرط موجود قبل التدريب. أمّا اختيار الجواب وتغيّره عند إعادة التوجيه فأمران نرصدهما بالتجربة. قد تكون الكلمة المشتركة عديمة الصلة بالسؤال.
+## تحقق من مخرجات ترتيب الخبرات في 0.2.0
+
+من جذر المصدر، مرّر الناتج إلى [أداة الفحص](../scripts/check_order.py). تتحقق من الحساب عند عتبة الصفر، وتقبل خطأ تنبؤ الفاحص إذا وافق القرار الدرجة.
+
+```sh
+python -I -m furhud_ai.experience_order --seed 211 --json | python -I scripts/check_order.py
+```
+
+اقرأ `example.stories["XY-AC"]`. قارن `choice` مع `first` و`head_choice` مع `second`. في كل خلية من `readouts` يعرض `quartets.attempts` عدد المحاولات وهو 24 مقابل 8 في كل خلية من `controls`. للتفاصيل راجع [دليل القياس](../docs/ar/experience-order.md).

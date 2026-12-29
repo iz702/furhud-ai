@@ -9,6 +9,8 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from ._norm import normalization
+
 
 def masked_softmax(scores: Tensor, mask: Tensor, dim: int = -1) -> Tensor:
     weights = torch.softmax(scores.masked_fill(~mask, -1e4), dim=dim) * mask
@@ -23,15 +25,17 @@ def gather_summary(tokens: Tensor, mask: Tensor, scorer: nn.Linear) -> Tensor:
 class TokenBlock(nn.Module):
     """Pre-norm transformer. The optional per-head bias denotes identical mention spellings."""
 
-    def __init__(self, width: int, heads: int, ff_width: int, identity: bool = False):
+    def __init__(
+        self, width: int, heads: int, ff_width: int, identity: bool = False, *, norm=nn.LayerNorm
+    ):
         super().__init__()
         self.heads = heads
         self.width = width
         self.qkv = nn.Linear(width, width * 3)
         self.out = nn.Linear(width, width)
         self.ff = nn.Sequential(nn.Linear(width, ff_width), nn.GELU(), nn.Linear(ff_width, width))
-        self.norm_attn = nn.LayerNorm(width)
-        self.norm_ff = nn.LayerNorm(width)
+        self.norm_attn = norm(width)
+        self.norm_ff = norm(width)
         if identity:
             self.equality_bias = nn.Parameter(torch.full((heads,), 1.0))
 
@@ -51,7 +55,7 @@ class TokenBlock(nn.Module):
 
 
 class CommonEncoder(nn.Module):
-    def __init__(self, width, layers, heads, char_vocab, mark_ids):
+    def __init__(self, width, layers, heads, char_vocab, mark_ids, *, norm=nn.LayerNorm):
         super().__init__()
         char_width = min(24, max(8, width // 3))
         self.characters = nn.Embedding(char_vocab, char_width, padding_idx=0)
@@ -61,8 +65,10 @@ class CommonEncoder(nn.Module):
         self.word_position = nn.Embedding(128, width)
         self.sentence_position = nn.Embedding(64, width)
         self.question_tag = nn.Parameter(torch.empty(width))
-        self.blocks = nn.ModuleList(TokenBlock(width, heads, width * 2) for _ in range(layers))
-        self.norm = nn.LayerNorm(width)
+        self.blocks = nn.ModuleList(
+            TokenBlock(width, heads, width * 2, norm=norm) for _ in range(layers)
+        )
+        self.norm = norm(width)
         self.query_scorer = nn.Linear(width, 1)
         marks = torch.zeros(char_vocab, dtype=torch.bool)
         if mark_ids:
@@ -369,7 +375,9 @@ def build_model(
             for i in range(256)
             if unicodedata.combining(chr(0x600 + i)) and i + 1 < char_vocab
         ]
-    encoder = CommonEncoder(width, layers, heads, char_vocab, mark_ids)
+    encoder = CommonEncoder(
+        width, layers, heads, char_vocab, mark_ids, norm=normalization(kind, width)
+    )
     if kind == "T":
         return SequentialModel(encoder, width, heads, slots)
     if kind == "G":

@@ -4,13 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "furhud-ai"
-version = "0.1.0"
-description = "Two neural readers for controlled Arabic multiple-choice question answering"
+version = "0.2.0"
+description = "CPU readers for Arabic question answering and a synthetic sequence-order exercise"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{name = "Abdulrahman Kheser Al Zahrani"}]
 requires-python = ">=3.12,<3.13"
-dependencies = ["torch==2.15.0", "numpy==2.5.5"]
+dependencies = [
+    "torch==2.16.0+cpu ; sys_platform == 'linux' and (platform_machine == 'aarch64' or platform_machine == 'arm64')",
+    "torch==2.15.0+cpu ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "torch==2.15.0 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "numpy==2.5.5",
+]
 
 [project.scripts]
 furhud-ai = "furhud_ai.__main__:main"

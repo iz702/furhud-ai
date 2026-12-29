@@ -8,6 +8,8 @@
 | Structure / 3H | `structure` | A, G, T, U, I, H. Two choices. |
 | ABJAD II | `ii` | AS, AR, G, GS, T. Three choices. |
 
+The distribution `furhud-ai` installs the Python package `furhud_ai` and the console command `furhud-ai`. Version 0.2.0 adds the [`experience_order` module](experience-order.md) with its own controller. AS, AR and G remain in II as in v0.1.0.
+
 The two internal classes named `AbjadModel` retain their source identifiers. Historical variable names and mathematical comparisons have the same meaning. The rename adds no architectural change.
 
 [Earlier experiments](results.md) used different tests and checkpoint selection. Their tables do not describe the following study. The reader implementations are shared research infrastructure. Neither the old archive nor the new tutorial is a substitute for the study's observations.

@@ -6,7 +6,7 @@ This inventory describes the [CPU installation](requirements-cpu.txt) for CPytho
 
 | Package | Locked version | License information |
 |---|---|---|
-| torch | 2.15.0 on macOS, 2.15.0+cpu on Linux | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib |
+| torch | 2.15.0 on macOS arm64, 2.15.0+cpu on Linux x86_64, 2.16.0+cpu on Linux ARM64 | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib |
 | numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
 | setuptools | 84.2.1 | MIT, with separate notices for bundled tools |
 | wheel | 0.48.0 | MIT |

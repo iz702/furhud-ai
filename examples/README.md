@@ -8,12 +8,12 @@ The following commands train, write scores, then rescore without calling the rea
 
 ```sh
 mkdir -p runs
-python -m furhud_ai train structure A runs/a.npz examples/structure-train.jsonl
-python -m furhud_ai predict structure A runs/a.npz examples/structure.jsonl runs/a.jsonl
-python -m furhud_ai score structure A examples/structure.jsonl runs/a.jsonl examples/structure-gold.jsonl
-python -m furhud_ai train ii AS runs/as.npz examples/ii-train.jsonl
-python -m furhud_ai predict ii AS runs/as.npz examples/ii.jsonl runs/as.jsonl
-python -m furhud_ai score ii AS examples/ii.jsonl runs/as.jsonl examples/ii-gold.jsonl
+python -I -m furhud_ai.cpu furhud_ai train structure A runs/a.npz examples/structure-train.jsonl
+python -I -m furhud_ai.cpu furhud_ai predict structure A runs/a.npz examples/structure.jsonl runs/a.jsonl
+python -I -m furhud_ai.cpu furhud_ai score structure A examples/structure.jsonl runs/a.jsonl examples/structure-gold.jsonl
+python -I -m furhud_ai.cpu furhud_ai train ii AS runs/as.npz examples/ii-train.jsonl
+python -I -m furhud_ai.cpu furhud_ai predict ii AS runs/as.npz examples/ii.jsonl runs/as.jsonl
+python -I -m furhud_ai.cpu furhud_ai score ii AS examples/ii.jsonl runs/as.jsonl examples/ii-gold.jsonl
 ```
 
 The two scoring commands produce these lines.
@@ -29,9 +29,9 @@ In Structure, A defaults to 0.002 and G to 0.0007. Compare both at 0.0007 with t
 
 ```sh
 for model in A G; do
-  python -m furhud_ai train structure "$model" "runs/$model-fixed.npz" examples/structure-train.jsonl --learning-rate 0.0007 --seed 17
-  python -m furhud_ai predict structure "$model" "runs/$model-fixed.npz" examples/structure.jsonl "runs/$model-fixed.jsonl"
-  python -m furhud_ai score structure "$model" examples/structure.jsonl "runs/$model-fixed.jsonl" examples/structure-gold.jsonl
+  python -I -m furhud_ai.cpu furhud_ai train structure "$model" "runs/$model-fixed.npz" examples/structure-train.jsonl --learning-rate 0.0007 --seed 17
+  python -I -m furhud_ai.cpu furhud_ai predict structure "$model" "runs/$model-fixed.npz" examples/structure.jsonl "runs/$model-fixed.jsonl"
+  python -I -m furhud_ai.cpu furhud_ai score structure "$model" examples/structure.jsonl "runs/$model-fixed.jsonl" examples/structure-gold.jsonl
 done
 ```
 
@@ -45,6 +45,14 @@ For training add `gold`, an exact choice string. For scoring provide a separate 
 
 Try replacing the sender in your own copy. Update the reference independently before prediction. A changed answer is informative only when the story actually changes who fills the role.
 
-### What the reader gets before training
+The default stories have no vowel marks. Review [the inputs available before training](../docs/en/lineage.md) before interpreting lexical matching.
 
-In the default unvocalized Arabic stories, the mark input to the form prior of A, AS and AR is zero. G still receives a word-form signal. Those stories cannot show the benefit of vowel marks. Contrast سلمى and سَلْمَى in the reader tests. In AS, AR and G, a shared spelling ID is required for a transition to a different sentence. The rule exists before training. Which answer the reader selects, and whether it changes under redirection, are empirical questions. A shared word can be irrelevant.
+## Check the experience order output in 0.2.0
+
+From the source root, pipe the output to the [checker](../scripts/check_order.py). It verifies the calculations at a zero threshold. A wrong prediction can pass if the decision follows from the score.
+
+```sh
+python -I -m furhud_ai.experience_order --seed 211 --json | python -I scripts/check_order.py
+```
+
+Inspect `example.stories["XY-AC"]`. Compare `choice` with `first` and `head_choice` with `second`. Each `readouts` cell reports 24 attempts under `quartets.attempts`. Each `controls` cell reports 8. See the [measurement guide](../docs/en/experience-order.md).

@@ -5,9 +5,9 @@
 نفّذ الأوامر من المجلد الرئيس. يصف الجدول تشغيلًا محليًا واحدًا.
 
 ```sh
-python -m furhud_ai.ship --interactive
-python -m furhud_ai.ship --variant AS --seed 211 --json
-python -m furhud_ai.ship --port 1 --shift -1
+python -I -m furhud_ai.cpu furhud_ai.ship --interactive
+python -I -m furhud_ai.cpu furhud_ai.ship --variant AS --seed 211 --json
+python -I -m furhud_ai.cpu furhud_ai.ship --port 1 --shift -1
 ```
 
 في [المشهد](../examples/ships.json) ثلاث سفن. حدّد الميناء في جملة الرسو، ثم ابحث عن الاسم البديل في جمل التعريف. يتبع الضابط اللفظي الكلمات المشتركة أو التطابق المباشر ويمتنع عن الإجابة إذا تعذّر الترجيح. يختار القارئ العصبي دائمًا. هذه كل اختيارات AS قبل التدريب عند الإزاحة الافتراضية الموجبة بمقدار واحد.
@@ -22,10 +22,12 @@ python -m furhud_ai.ship --port 1 --shift -1
 
 اختار الضابط «النجمة» ثم «اللؤلؤة» ثم «المرجانة» بترتيب الموانئ في الحالات الثلاث التي تتيح جوابًا. عند القطع تحلّ أسماء لا تربطها صلة بالسفن محل الأسماء البديلة، فيمتنع الضابط عن الإجابة. وفي إعادة التوجيه تتغير معرّفات التطابق في جمل الرسو مع ثبات النص. وفي الاستخراج المباشر نذكر اسم السفينة عند الرسو. نسب الانتقال المعروضة مشروطة بالبدء من جملة الميناء، ويذهب جزء منها إلى وجهات أخرى. قد تتغيّر الدرجات دون أن يتغيّر الاختيار.
 
+للتحقق من جدة، قارن العنصرين `cases[1][0]` و`cases[1][2]` في ناتج `--json` للأمر الثاني. يعرض الحقل `scores` الدرجات بترتيب `item.choices` ويقارن `changed` الاسم المختار بالاختيار الأصلي. لا يخبرك هذا الحقل بمقدار تغيّر الفجوة بين أعلى درجتين. انظر [شيفرة إعادة التوجيه](../src/furhud_ai/ship.py).
+
 ## التدريب من البداية
 
 ```sh
-python -m furhud_ai.rates --seed 0 --json > rates.json
+python -I -m furhud_ai.cpu furhud_ai.rates --seed 0 --json > rates.json
 python scripts/check_rates.py rates.json --sensitivity
 ```
 
@@ -35,9 +37,29 @@ python scripts/check_rates.py rates.json --sensitivity
 
 ```sh
 mkdir -p runs
-python -m furhud_ai train ii AS runs/lang.npz examples/ii-train.jsonl --epochs 1
-python -m furhud_ai predict ii AS runs/lang.npz examples/english.jsonl runs/lang.jsonl
+python -I -m furhud_ai.cpu furhud_ai train ii AS runs/lang.npz examples/ii-train.jsonl --epochs 1
+python -I -m furhud_ai.cpu furhud_ai predict ii AS runs/lang.npz examples/english.jsonl runs/lang.jsonl
 cat runs/lang.jsonl
 ```
 
 تدرّب القارئ على العربية. تختبر الأمثلة الإنجليزية الثلاثة صيغة المدخلات وأثر تبديل واحد. لا تكفي لإثبات انتقال التعلّم بين لغتين. اختر اسمَي ملفين جديدين عند التكرار.
+
+## قانونان في حزمتين · 0.2.0
+
+```sh
+python -I -m furhud_ai.experience_order --seed 211
+```
+
+مقتطف من تشغيل تعليمي سابق على macOS ARM64. يرى المتحكم ثلاثيات عددية مولّدة. في قصة `XY-AC` أصاب رأس القرار القانون الثاني C، بينما اختار الفاحص C أيضًا فأخطأ الأول A. تعرض الأسطر الثلاثة الأخيرة ثمانية عوالم وثلاث ملاءمات لكل عالم.
+
+```text
+إشارات مصطنعة للتعلّم فقط.
+seed=211  world=0  fit=0  tap=+0→+2
+second=C  head=-4.213034586175372  choice=C
+> XY-AC  first=A  score=-1.296934948525715  choice=C  0/2  خطأ
++0  repeat=94.79%  change=93.75%  4/4=18/24  covered=7/8
++2  repeat=100.00%  change=0.00%  4/4=0/24  covered=0/8
++4  repeat=50.00%  change=21.88%  4/4=0/24  covered=0/8
+```
+
+في هذا التشغيل عند +2 نجح الفاحص المدرّب عند +0 في كل قصص التكرار وأخفق في كل قصص الاختلاف. لا يعمّم هذا النمط على بذور أخرى أو على اللغة. غيّر البذرة، وافحص مصفوفة المواعيد الكاملة بضوابطها في [دليل القياس](../docs/ar/experience-order.md). قد تختلف الأعداد الدقيقة على معالج آخر.

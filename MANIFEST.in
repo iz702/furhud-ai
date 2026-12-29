@@ -1,0 +1,40 @@
+# Public teaching files needed for an unpacked source install and its tests.
+include .github/workflows/ci.yml .gitignore .zenodo.json
+include CHANGELOG.md CITATION.cff CODE_OF_CONDUCT.md CONTRIBUTING.ar.md CONTRIBUTING.md
+include LICENSE QUICKSTART.md README.ar.md README.md RELEASE_NOTES.md
+include SECURITY.ar.md SECURITY.md THIRD_PARTY.ar.md THIRD_PARTY.md THIRD_PARTY_NOTICES.md
+include pyproject.toml requirements-cpu.txt
+include assets/brand/furhud-logo.jpg assets/brand/furhud-social.png assets/brand/furhud-symbol.jpg
+include docs/ar/experience-order.md docs/ar/guide.md docs/ar/lineage.md
+include docs/ar/results.md docs/ar/roadmap.md docs/ar/scientific-vision.md
+include docs/en/experience-order.md docs/en/guide.md docs/en/lineage.md
+include docs/en/results.md docs/en/roadmap.md docs/en/scientific-vision.md
+include examples/README.ar.md examples/README.md examples/english.jsonl examples/ships.json
+include examples/ii-gold.jsonl examples/ii-train.jsonl examples/ii.jsonl
+include examples/structure-gold.jsonl examples/structure-train.jsonl examples/structure.jsonl
+include experiments/README.ar.md experiments/README.md experiments/rates.md
+include scripts/check_dist.py scripts/check_import.py scripts/check_install.sh scripts/check_order.py scripts/check_rates.py
+include tests/README.ar.md tests/README.md tests/historical_t.py
+include tests/reference-linux.json tests/reference-x86.json tests/reference.json
+include tests/test_experience_order.py tests/test_order_contract.py tests/test_rates.py tests/test_readers.py
+include tests/test_recalculate.py tests/test_ship.py tests/test_training.py
+include src/furhud_ai/__init__.py
+include src/furhud_ai/__main__.py
+include src/furhud_ai/config.py
+include src/furhud_ai/engine.py
+include src/furhud_ai/experience_order/__init__.py
+include src/furhud_ai/experience_order/__main__.py
+include src/furhud_ai/experience_order/experiment.py
+include src/furhud_ai/experience_order/metrics.py
+include src/furhud_ai/ii/__init__.py
+include src/furhud_ai/ii/data.py
+include src/furhud_ai/ii/models.py
+include src/furhud_ai/ii/normalization.py
+include src/furhud_ai/rates.py
+include src/furhud_ai/records.py
+include src/furhud_ai/ship.py
+include src/furhud_ai/structure/__init__.py
+include src/furhud_ai/structure/data.py
+include src/furhud_ai/structure/models.py
+include src/furhud_ai/cpu.py
+include src/furhud_ai/structure/_norm.py

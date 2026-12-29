@@ -10,6 +10,8 @@ These are **recounts of archived predictions** on synthetic Arabic stories. We c
 
 A family groups related versions of a story. A compound question requires combining a role with a relationship. Each fraction gives successes over attempts. **Family × seed** counts a family once for each training seed. The same families recur across seeds, and the same templates recur across families. These repetitions measure variation in fitting and wording. They add no independent stories.
 
+In the [sequence exercise](experience-order.md), `4/4` refers to the four changed-rule stories in one octet. Its denominator and success criterion differ from those of the families below. See the [separate example run](../../experiments/README.md).
+
 ## Structure (3H) · 2 options
 
 The `test_combo_new` split combines held-out configurations with unfamiliar names. Each reader trained on 360 families and faced the same 60 test families under 5 seeds. A family passes only if **all 48 answers** are correct across 12 versions, each with one compound and 3 direct questions. The compound column counts individual answers. The rewired test changes the links between people while keeping the target answers fixed.
