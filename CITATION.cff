@@ -5,14 +5,15 @@ repository-code: "https://github.com/iz702/furhud-ai"
 title: "FURHUD AI | فُرْهُد"
 version: "0.1.0"
 doi: "10.5281/zenodo.25417446"
-message: "Please cite this software and record the reader, learning rate, random seed and input data used."
+message: "Cite this software version for runs with FURHUD AI 0.1.0. Cite the related preprint separately for its findings."
 authors:
   - family-names: "Al Zahrani"
     given-names: "Abdulrahman Kheser"
     orcid: "https://orcid.org/0009-0001-5492-1003"
 abstract: >-
-  FURHUD AI provides two neural readers for controlled experiments on Arabic
-  multiple-choice question answering. Training, prediction and scoring run
+  FURHUD AI provides two families of neural readers, with six Structure variants
+  and five II variants for controlled experiments on Arabic multiple-choice
+  question answering. Training, prediction and scoring run
   locally on a CPU. Synthetic examples illustrate direct extraction and
   linking mentions across sentences. The examples cannot reproduce the
   original research benchmarks.

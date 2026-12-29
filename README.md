@@ -30,6 +30,8 @@ python -m pip install --no-build-isolation --no-deps .
 python -m furhud_ai.ship
 ```
 
+**Check the installation.** Use a separate environment for each version. After installing, run `python -I -m pip check` and `python -I -m unittest discover -s tests -v`. The v0.1.0 suite contains 40 tests. If any test fails or is skipped, save the output with your Python version, OS, CPU architecture and dependency versions before comparing scores. Keep the original numerical references unchanged.
+
 With seed 211, the untrained AS reader in our run changed its answer for Aden from النجمة to اللؤلؤة when we redirected the internal links. The lexical control still chose النجمة. The reader also missed a direct answer. [Inspect every port and the interventions](experiments/README.md).
 
 ## Train and compare
@@ -83,6 +85,11 @@ In the default unvocalized Arabic stories, the mark input to the form prior of A
 
 The teaching items and tiny training runs are new. Historical weights, test banks, keys and restricted data are excluded. This release cannot regenerate the paper's tables. Future work could test matched vocalization, paraphrases and transfer beyond fixed templates. Contributions that expose shortcuts or document failed replications are welcome. OpenAI Codex developed implementation details, generated teaching items, wrote code, ran experiments and prepared analyses, tests and documentation. Claude Fable 5.2 reviewed supplied snapshots automatically. These critiques do not constitute peer review.
 
-Cite **Abdulrahman Kheser Al Zahrani, FURHUD AI, v0.1.0** using [CITATION.cff](CITATION.cff). Report input data, reader, seed, rate, version and platform alongside a result. The [Apache-2.0 license](LICENSE) covers this source distribution. The paper and external materials have separate terms.
+### What to cite
+
+- For experiments with the [archived software v0.1.0](https://doi.org/10.5281/zenodo.25417446), cite Abdulrahman Kheser Al Zahrani, *FURHUD AI*, using [CITATION.cff](CITATION.cff). If you run a checkout, record its commit as well. Report the input data, reader, seed, learning rate and platform.
+- For the comparison of AS, AR and G at two learning rates, cite the [author preprint](https://doi.org/10.5281/zenodo.25415125). The [experiment guide](docs/en/lineage.md) explains how those models relate to the II family and which observations the tutorial leaves out.
+
+The [Apache-2.0 license](LICENSE) covers this source distribution. The preprint and external materials have separate terms.
 
 [Founder and author](https://orcid.org/0009-0001-5492-1003) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Dependencies](THIRD_PARTY.md) · [Changes](CHANGELOG.md)

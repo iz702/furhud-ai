@@ -14,7 +14,9 @@ The two internal classes named `AbjadModel` retain their source identifiers. His
 
 ## Paper III · Learning Rates and Lexical Links in Synthetic Arabic Question Answering
 
-Paper identifier for citation after publication · `10.5281/zenodo.25415125` (preprint, separate from software).
+Abdulrahman Kheser Al Zahrani, [author preprint, version 1.0](https://doi.org/10.5281/zenodo.25415125). This link identifies the preprint. No peer-reviewed article is cited here.
+
+The study compares three variants from the II family. In the tutorial, choose `ii AS`, `ii AR` or `ii G`. Specifying the family matters because both families include a model called G. The [v0.1.0 software archive](https://doi.org/10.5281/zenodo.25417446) supplies teaching examples. It omits the study’s weights, test items and answer keys. The model names alone cannot establish which software revision produced the historical results.
 
 The study crossed AS, AR and G with two learning rates and two training link settings at each of 84 paired starts. The 1,008 runs account for 20,160 epochs and 2,399,040 updates. Repeated answers on fixed items do not increase the number of independent starts.
 
