@@ -5,6 +5,7 @@ include LICENSE QUICKSTART.md README.ar.md README.md RELEASE_NOTES.md
 include SECURITY.ar.md SECURITY.md THIRD_PARTY.ar.md THIRD_PARTY.md THIRD_PARTY_NOTICES.md
 include pyproject.toml requirements-cpu.txt
 include assets/brand/furhud-logo.jpg assets/brand/furhud-social.png assets/brand/furhud-symbol.jpg
+include assets/brand/furhud-v0.2.0.jpg
 include docs/ar/experience-order.md docs/ar/guide.md docs/ar/lineage.md
 include docs/ar/results.md docs/ar/roadmap.md docs/ar/scientific-vision.md
 include docs/en/experience-order.md docs/en/guide.md docs/en/lineage.md

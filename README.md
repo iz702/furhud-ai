@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://furhud.mishhar.com/?lang=en">
-    <img src="assets/brand/furhud-social.png" alt="FURHUD AI | فُرْهُد" width="400">
+    <img src="assets/brand/furhud-v0.2.0.jpg" alt="FURHUD AI v0.2.0 — Open-source Arabic NLP, with a sailing ship beneath a compass" width="320">
   </a>
 </p>
 

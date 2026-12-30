@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://furhud.mishhar.com/">
-    <img src="assets/brand/furhud-social.png" alt="فُرْهُد | FURHUD AI" width="400">
+    <img src="assets/brand/furhud-v0.2.0.jpg" alt="فُرْهُد 0.2.0، مشروع مفتوح المصدر لمعالجة اللغة العربية، مع سفينة شراعية وبوصلة" width="320">
   </a>
 </p>
 
